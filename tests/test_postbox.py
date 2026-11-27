@@ -1064,3 +1064,62 @@ def test_old_reviews_are_checked_again_once(reg, book, fetcher, pp_import, nc, c
     assert rest["pp_status"] == "review" and rest["pp_message"].startswith("Neu geprüft")
     # checked once: the next run does not ask pp-core again for them
     assert svc.recheck_reviews(KIND) == 0 and len(pp_import.calls) == calls + 1
+
+
+
+def test_consent_after_login_starts_at_first_layer_again():
+    """finanzen invest (Nov 2026): after the login a second SourcePoint banner covers the postbox
+    (layer 1: 'Einstellungen' sp_choice_type_12 / 'Alle akzeptieren' sp_choice_type_11). Even after an
+    earlier banner was declined, the settings are opened again and 'Nur notwendige' is clicked."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    layer2 = ("<button class=sp_choice_type_SAVE_AND_EXIT onclick=parent.done=this.textContent>Auswahl speichern</button>"
+              "<button class=sp_choice_type_REJECT_ALL onclick=parent.done=this.textContent>Nur notwendige</button>"
+              "<button class=sp_choice_type_ACCEPT_ALL onclick=parent.done=this.textContent>Alle akzeptieren</button>")
+    layer1 = ("<div id=notice class='message type-modal'><p>Einstellungen für dein Nutzungserlebnis</p>"
+              "<button title=Einstellungen aria-label=Einstellungen class=sp_choice_type_12 "
+              "onclick=parent.openLayer2()>Einstellungen</button>"
+              "<button title='Alle akzeptieren' aria-label='Alle akzeptieren' class=sp_choice_type_11 "
+              "onclick=parent.done=this.textContent>Alle akzeptieren</button></div>")
+    html = ("<div data-zid=post-box-page>Keine Dokumente gefunden</div>"
+            f"<div id=c style='position:fixed;inset:0'><iframe id=sp_message_iframe_7 srcdoc=\"{layer1}\"></iframe></div>"
+            "<script>function openLayer2(){document.getElementById('c').innerHTML="
+            "'<iframe id=sp_message_iframe_8 srcdoc=\"'+window.L2+'\"></iframe>'}</script>")
+    with sync_api.sync_playwright() as p:
+        browser = _browser(sync_api, p)
+        try:
+            page = browser.new_page()
+            f = _consent_fetcher()
+            for _ in range(2):              # banner before the login, then again over the postbox
+                page.set_content(html)
+                page.evaluate("l => { window.L2 = l; window.done = null; }", layer2)
+                page.locator("#sp_message_iframe_7").wait_for()
+                assert f._answer_consent(page)               # opens the settings, accepts nothing
+                assert page.evaluate("window.done || null") is None
+                page.locator("#sp_message_iframe_8").wait_for()
+                assert f._answer_consent(page)
+                assert page.evaluate("window.done") == "Nur notwendige"
+        finally:
+            browser.close()
+
+def test_first_party_consent_dialog_opens_settings_first():
+    """finanzen invest: own consent dialog (no CMP iframe) over the postbox after the login, first layer
+    only 'Einstellungen' / 'Alle akzeptieren' – the settings are opened, nothing is accepted."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    html = ("<div data-zid=post-box-page>Keine Dokumente gefunden</div>"
+            "<div role=dialog aria-modal=true><p>Wir und 24 Drittanbieter verarbeiten personenbezogene Daten "
+            "wie Cookie-IDs und erstellen Nutzungsprofile.</p>"
+            "<button onclick=\"this.parentNode.innerHTML='<p>Cookie-Einstellungen</p><button onclick=window.done=this.textContent>"
+            "Alle ablehnen</button>'\">Einstellungen</button>"
+            "<button onclick=window.done=this.textContent>Alle akzeptieren</button></div>")
+    with sync_api.sync_playwright() as p:
+        browser = _browser(sync_api, p)
+        try:
+            page = browser.new_page()
+            page.set_content(html)
+            f = _consent_fetcher()
+            assert f._answer_consent(page)
+            assert page.evaluate("window.done || null") is None
+            assert f._answer_consent(page)
+            assert page.evaluate("window.done") == "Alle ablehnen"
+        finally:
+            browser.close()

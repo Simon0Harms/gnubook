@@ -183,7 +183,7 @@ JS_IN_CONSENT = """(el) => {
       if (named(n)) return true;
       const role = n.getAttribute('role');
       if ((role === 'dialog' || role === 'alertdialog' || n.getAttribute('aria-modal') === 'true')
-          && /cookie/i.test(n.innerText || n.textContent || '')) return true;
+          && /cookie|drittanbieter|nutzungsprofil|tcf/i.test(n.innerText || n.textContent || '')) return true;
     }
     if (n.parentElement) { n = n.parentElement; continue; }
     const root = n.getRootNode ? n.getRootNode() : null;
@@ -337,8 +337,8 @@ class FinanzenZeroFetcher:
         page.goto(self.base + INBOX_PATH, wait_until="domcontentloaded")
         deadline = time.monotonic() + 3 * self.timeout
         submitted_at = left_login = None
-        consent = gone_to_inbox = resubmits = 0
-        banner_waited = False
+        consent = gone_to_inbox = resubmits = late_consent = 0
+        banner_waited = reloaded = False
         st: dict = {}
         while time.monotonic() < deadline:
             now = self._state(page)
@@ -352,6 +352,17 @@ class FinanzenZeroFetcher:
                 consent += 1
                 page.wait_for_timeout(600)
                 continue
+            if self._submitted and st["inbox"] and not st["items"] and late_consent < 4:
+                # a (first-party) banner over the postbox after the login: the list only loads once it is
+                # answered – reload after the decision (not after merely opening the settings layer)
+                in_settings = self._consent_settings
+                if self._answer_consent(page):
+                    late_consent += 1
+                    page.wait_for_timeout(800)
+                    if self._consent_settings == in_settings and not reloaded:
+                        reloaded = True
+                        page.reload(wait_until="domcontentloaded")
+                    continue
             if self._submitted and resubmits < 1 and self._login_form(st) and self._consent_visible(page):
                 # the banner came up only after the login was sent and swallowed the click:
                 # answer it and send the login once more
@@ -458,13 +469,16 @@ class FinanzenZeroFetcher:
     def _answer_consent(self, page) -> bool:
         """Answers a cookie banner – in the page itself or in a CMP iframe (e.g. SourcePoint on
         cdn.privacy-mgmt.com, which covers the whole login page and swallows the login click)."""
-        for pattern in CONSENT:
+        main = [CONSENT[0]] + ([] if self._consent_settings else [CONSENT_SETTINGS]) + list(CONSENT[1:])
+        for pattern in main:
             buttons = page.get_by_role("button", name=pattern)
             try:
                 for i in range(min(buttons.count(), 5)):
                     b = buttons.nth(i)
                     if b.is_visible() and b.evaluate(JS_IN_CONSENT):
                         b.click(timeout=5000)
+                        if pattern is CONSENT_SETTINGS:
+                            self._consent_settings = True
                         return True
             except Exception:  # noqa: BLE001 – a banner that vanishes while clicking is fine
                 continue
@@ -478,6 +492,7 @@ class FinanzenZeroFetcher:
                 b = frame.locator(".sp_choice_type_REJECT_ALL").first
                 if b.count() and b.is_visible():
                     b.click(timeout=5000)
+                    self._consent_settings = False  # decided – a later banner starts at its first layer again
                     return True
             except Exception:  # noqa: BLE001 – a frame that detaches while clicking is fine
                 continue
