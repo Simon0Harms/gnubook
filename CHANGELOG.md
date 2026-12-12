@@ -1,5 +1,8 @@
 # Changelog
 ## Unreleased
+- Favourites in the left sidebar: a star button on an account register (*Zu Favoriten*) pins the account under
+  *Konten*, e.g. a cash account; arrows on the register move it up or down. Kept per user and book in the app
+  database (new table `favorites`, created on start)
 - Matrix (docs/MATRIX.md): users link their Matrix account under *Konto und Sprache* (code `GB-XXXX-XXXX` sent to
   the bot) and can then log in with a one-time link from the login page or by writing `login` to the bot. Failed
   Belegeingang runs and processing errors are sent to the book's users with Matrix linked (once per failure, and

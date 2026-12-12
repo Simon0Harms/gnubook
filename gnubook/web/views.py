@@ -78,6 +78,31 @@ def inject_lock():
     return {"book_lock": _lock}
 
 
+def favorite_accounts():
+    """Favourite accounts of the current user in the current book, for the left sidebar."""
+    if "favorites" not in g:
+        g.favorites = []
+        user = g.get("user")
+        if g.get("ctx") is not None and user is not None:
+            try:
+                guids = state().appdb.favorites(user["id"])
+                if guids:
+                    idx = index()
+                    g.favorites = [a for a in (idx.get(x) for x in guids) if a is not None]
+            except BookPaused:
+                pass
+            except Exception as exc:  # DB unreachable: the page itself shows the error
+                log.warning("favourites failed: %s", exc)
+    return g.favorites
+
+
+@bp.app_context_processor
+def inject_favorites():
+    def _is_fav(guid):
+        return any(a.guid == guid for a in favorite_accounts())
+    return {"favorite_accounts": favorite_accounts, "is_favorite": _is_fav}
+
+
 def _parse_date(value: str | None, default=None):
     if not value:
         return default
@@ -316,6 +341,20 @@ def register(guid):
                            pages=pages, balance=balance, present=present, q=q, d_from=d_from, d_to=d_to,
                            labels=labels, include_children=include_children, api_id=api_id,
                            check=checks.get(acc.guid), cp_by_tx=cp_by_tx, MULTI=MULTI)
+
+
+@bp.route("/accounts/<guid>/favorite", methods=["POST"])
+@login_required
+def favorite(guid):
+    acc = _account_or_404(guid)
+    st = state()
+    action = request.form.get("action", "")
+    if action in ("up", "down"):
+        st.appdb.move_favorite(g.user["id"], acc.guid, -1 if action == "up" else 1)
+    else:
+        st.appdb.set_favorite(g.user["id"], acc.guid, action != "remove")
+    back = _safe_back(request.form.get("back"))
+    return redirect(back or url_for("views.register", guid=acc.guid))
 
 
 # ------------------------------------------------------------------------------------------ transactions

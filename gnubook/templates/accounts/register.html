@@ -4,6 +4,20 @@
 {% block header %}{{ acc.name }}{% endblock %}
 {% block subheader %}<div class="small text-body-secondary">{{ acc.full_name }} · {{ _(acc.type_label) }}{% if acc.code %} · <span class="font-monospace">{{ acc.code }}</span>{% endif %}</div>{% endblock %}
 {% block actions %}
+  {% set fav = is_favorite(acc.guid) %}
+  <form method="post" action="{{ url_for('views.favorite', guid=acc.guid) }}" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.script_root + request.full_path }}">
+    {% if fav %}
+    <div class="btn-group btn-group-sm">
+      <button class="btn btn-outline-warning" name="action" value="remove" title="{{ _("Aus Favoriten entfernen") }}"><i class="bi bi-star-fill"></i> {{ _("Favorit") }}</button>
+      <button class="btn btn-outline-secondary" name="action" value="up" title="{{ _("In der Seitenleiste nach oben") }}"><i class="bi bi-arrow-up"></i></button>
+      <button class="btn btn-outline-secondary" name="action" value="down" title="{{ _("In der Seitenleiste nach unten") }}"><i class="bi bi-arrow-down"></i></button>
+    </div>
+    {% else %}
+    <button class="btn btn-outline-secondary btn-sm" name="action" value="add" title="{{ _("In die Seitenleiste legen") }}"><i class="bi bi-star"></i> {{ _("Zu Favoriten") }}</button>
+    {% endif %}
+  </form>
   {% if not acc.placeholder %}
   <a class="btn btn-success btn-sm {{ 'disabled' if book_lock() }}" href="{{ url_for('views.transaction_new', account=acc.guid, back=(request.script_root + request.full_path)) }}">
     <i class="bi bi-plus-lg"></i> {{ _("Neue Buchung") }}</a>

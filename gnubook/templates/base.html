@@ -91,8 +91,17 @@
         <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" data-accordion="false">
           <li class="nav-item"><a href="{{ url_for('views.dashboard') }}" class="nav-link {{ 'active' if ep == 'views.dashboard' }}">
             <i class="nav-icon bi bi-speedometer2"></i><p>{{ _("Übersicht") }}</p></a></li>
-          <li class="nav-item"><a href="{{ url_for('views.accounts') }}" class="nav-link {{ 'active' if ep in ('views.accounts', 'views.register') }}">
+          <li class="nav-item"><a href="{{ url_for('views.accounts') }}" class="nav-link {{ 'active' if ep == 'views.accounts' or (ep == 'views.register' and not is_favorite(request.view_args.get('guid'))) }}">
             <i class="nav-icon bi bi-wallet2"></i><p>{{ _("Konten") }}</p></a></li>
+          {% set favs = favorite_accounts() %}
+          {% if favs %}
+          <li class="nav-header text-uppercase small">{{ _("Favoriten") }}</li>
+          {% for fav in favs %}
+          <li class="nav-item"><a href="{{ url_for('views.register', guid=fav.guid) }}" class="nav-link {{ 'active' if ep == 'views.register' and request.view_args.get('guid') == fav.guid }}" title="{{ fav.full_name }}">
+            <i class="nav-icon bi bi-star-fill text-warning"></i><p>{{ fav.name }}</p></a></li>
+          {% endfor %}
+          <li class="nav-header p-0"><hr class="my-2 mx-3 opacity-25"></li>
+          {% endif %}
           <li class="nav-item"><a href="{{ url_for('reports.income_expenses') }}" class="nav-link {{ 'active' if ep == 'reports.income_expenses' }}">
             <i class="nav-icon bi bi-bar-chart-line"></i><p>{{ _("Einnahmen/Ausgaben") }}</p></a></li>
           <li class="nav-item"><a href="{{ url_for('reports.net_worth') }}" class="nav-link {{ 'active' if ep == 'reports.net_worth' }}">

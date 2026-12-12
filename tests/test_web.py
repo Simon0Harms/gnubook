@@ -164,3 +164,26 @@ def test_chart_of_accounts_type_indicators(client):
     assert 'class="type-badge t-asset"' in html
     assert 'data-type-group="income"' in html  # type filter chip
     assert "group-card t-asset" in html  # class summary
+
+
+def test_favorites_in_sidebar(client, state):
+    idx = state.book.load_accounts()
+    giro = idx.find("Aktiva:Barvermögen:Girokonto Musterbank")
+    food = idx.find("Aufwendungen:Lebensmittel")
+    assert "Favoriten" not in client.get("/").text
+    for acc in (giro, food):
+        r = client.post(f"/accounts/{acc.guid}/favorite", data={"csrf_token": client.csrf, "action": "add"})
+        assert r.status_code == 302
+    page = client.get("/").text
+    side = page[page.index("Favoriten"):page.index("Einnahmen/Ausgaben")]
+    assert side.index(giro.name) < side.index(food.name)
+    client.post(f"/accounts/{food.guid}/favorite", data={"csrf_token": client.csrf, "action": "up"})
+    side = (p := client.get("/").text)[p.index("Favoriten"):p.index("Einnahmen/Ausgaben")]
+    assert side.index(food.name) < side.index(giro.name)
+    assert "Aus Favoriten entfernen" in client.get(f"/accounts/{giro.guid}").text
+    client.post(f"/accounts/{giro.guid}/favorite", data={"csrf_token": client.csrf, "action": "remove"})
+    client.post(f"/accounts/{food.guid}/favorite", data={"csrf_token": client.csrf, "action": "remove"})
+    assert "Favoriten" not in client.get("/").text
+    # no CSRF token, unknown account
+    assert client.post(f"/accounts/{giro.guid}/favorite", data={"action": "add"}).status_code == 400
+    assert client.post("/accounts/nope/favorite", data={"csrf_token": client.csrf}).status_code == 404

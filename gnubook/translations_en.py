@@ -1341,4 +1341,11 @@ EN = {
     'Nicht in Portfolio Performance importieren': 'Do not import into Portfolio Performance',
     'Eine Belegart pro Zeile. Belege, deren Dateiname (wie in der Nextcloud-Spalte, z. B. …_Loss-Warning-Meldung-DE000HM5D571.pdf) einen dieser Texte enthält, werden übersprungen – auch bereits offene oder zu prüfende. Groß-/Kleinschreibung egal, Bindestriche, Unterstriche und Leerzeichen zählen gleich. In die Nextcloud kommen sie weiterhin.': 'One document type per line. Documents whose file name (as in the Nextcloud column, e.g. …_Loss-Warning-Meldung-DE000HM5D571.pdf) contains one of these texts are skipped – including ones already open or waiting for review. Case does not matter; hyphens, underscores and spaces count the same. They are still copied to Nextcloud.',
     'Testnachricht für „{a0}“ – die Verbindung funktioniert.': 'Test message for “{a0}” – the connection works.',
+    'Favoriten': 'Favourites',
+    'Favorit': 'Favourite',
+    'Zu Favoriten': 'Add to favourites',
+    'Aus Favoriten entfernen': 'Remove from favourites',
+    'In die Seitenleiste legen': 'Pin to the sidebar',
+    'In der Seitenleiste nach oben': 'Move up in the sidebar',
+    'In der Seitenleiste nach unten': 'Move down in the sidebar',
 }

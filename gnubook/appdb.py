@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
     tx_guid TEXT, summary TEXT
 );
+CREATE TABLE IF NOT EXISTS favorites (
+    user_id INTEGER NOT NULL, account_guid TEXT NOT NULL, position INTEGER NOT NULL,
+    PRIMARY KEY (user_id, account_guid)
+);
 CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS pp_sync (
     pp_key TEXT PRIMARY KEY, tx_guid TEXT, spec_fp TEXT, gc_fp TEXT, status TEXT NOT NULL, message TEXT,
@@ -332,6 +336,38 @@ class AppDB:
     def pp_runs(self, limit: int = 20):
         with self.conn() as c:
             return c.execute("SELECT * FROM pp_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    # ------------------------------------------------------------------ favourites (left sidebar, per user)
+    def favorites(self, user_id: int) -> list[str]:
+        with self.conn() as c:
+            return [r["account_guid"] for r in c.execute(
+                "SELECT account_guid FROM favorites WHERE user_id = ? ORDER BY position, account_guid",
+                (int(user_id),))]
+
+    def set_favorite(self, user_id: int, account_guid: str, on: bool):
+        with self.conn() as c:
+            if not on:
+                c.execute("DELETE FROM favorites WHERE user_id = ? AND account_guid = ?", (int(user_id), account_guid))
+                return
+            pos = c.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM favorites WHERE user_id = ?",
+                            (int(user_id),)).fetchone()[0]
+            c.execute("INSERT OR IGNORE INTO favorites (user_id, account_guid, position) VALUES (?, ?, ?)",
+                      (int(user_id), account_guid, int(pos)))
+
+    def move_favorite(self, user_id: int, account_guid: str, step: int):
+        """Move a favourite one place up (step < 0) or down (step > 0)."""
+        guids = self.favorites(user_id)
+        if account_guid not in guids:
+            return
+        i = guids.index(account_guid)
+        j = i + (1 if step > 0 else -1)
+        if not 0 <= j < len(guids):
+            return
+        guids[i], guids[j] = guids[j], guids[i]
+        with self.conn() as c:
+            for pos, guid in enumerate(guids, 1):
+                c.execute("UPDATE favorites SET position = ? WHERE user_id = ? AND account_guid = ?",
+                          (pos, int(user_id), guid))
 
     # ------------------------------------------------------------------ audit & login throttle
     def audit(self, actor: str, action: str, tx_guid: str | None, summary: str = ""):
